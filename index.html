@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Polygon Sandbox — Mobile Prototype</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#91b7c9;font-family:Arial,sans-serif;touch-action:none}
+#game{display:block;width:100%;height:100%}
+#top{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;color:white;text-shadow:0 2px 5px #000}
+#logo{font-weight:800;font-size:17px;background:#172536c9;padding:9px 12px;border-radius:12px}
+#hint{font-size:11px;background:#172536b8;padding:8px 10px;border-radius:10px;max-width:48%;text-align:right}
+#controls{position:fixed;inset:0;pointer-events:none}
+#stick{position:absolute;left:22px;bottom:25px;width:128px;height:128px;border-radius:50%;background:#17253655;border:2px solid #ffffff80;pointer-events:auto;touch-action:none}
+#nub{position:absolute;width:54px;height:54px;left:35px;top:35px;border-radius:50%;background:#e9f4ffcc;border:2px solid white;box-shadow:0 3px 10px #0005}
+#buttons{position:absolute;right:14px;bottom:20px;display:grid;grid-template-columns:repeat(2,68px);gap:9px;pointer-events:auto}
+button{border:1px solid #ffffff9c;border-radius:14px;background:#172536d9;color:white;font-weight:700;font-size:12px;min-height:56px;padding:6px;box-shadow:0 4px 12px #0004}
+button:active{transform:scale(.96);background:#315577}
+#lookzone{position:absolute;right:0;top:15%;width:52%;height:52%;pointer-events:auto}
+#toast{position:fixed;left:50%;top:74px;transform:translateX(-50%);padding:9px 14px;border-radius:10px;background:#172536d9;color:white;font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none}
+#cross{position:fixed;left:50%;top:50%;width:8px;height:8px;border:1px solid #fff;border-radius:50%;transform:translate(-50%,-50%);opacity:.8;pointer-events:none}
+@media(min-width:800px){#stick{width:145px;height:145px}#nub{left:43px;top:43px}#buttons{grid-template-columns:repeat(2,82px)}button{font-size:13px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="top"><div id="logo">POLYGON SANDBOX <span style="color:#8ee3ff">MOBILE</span></div><div id="hint">Прототип · свободная песочница<br>Левый джойстик — движение<br>Правая часть экрана — камера</div></div>
+<div id="toast"></div><div id="cross"></div>
+<div id="controls">
+ <div id="stick"><div id="nub"></div></div>
+ <div id="lookzone"></div>
+ <div id="buttons">
+  <button id="cube">＋ КУБ</button><button id="ball">＋ ШАР</button>
+  <button id="delete">УДАЛИТЬ</button><button id="jump">ПРЫЖОК</button>
+  <button id="reset">СБРОС</button><button id="view">КАМЕРА</button>
+ </div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const canvas=document.querySelector('#game');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc3d4);scene.fog=new THREE.Fog(0x9bc3d4,35,95);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,150);
+scene.add(new THREE.HemisphereLight(0xd9f1ff,0x68735c,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.3);sun.position.set(-15,25,12);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const mat=(c,r=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const groundMat=mat(0x718d62), dark=mat(0x354657), blue=mat(0x2789c5), orange=mat(0xe59b43), white=mat(0xe4e9e9);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(120,120),groundMat);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(120,60,0x435a49,0x849778);grid.position.y=.012;scene.add(grid);
+// low-poly props around the sandbox
+function staticBox(x,y,z,sx,sy,sz,color){const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m}
+for(let i=0;i<4;i++){staticBox(-12+i*8,1,-13,5,2,1,0x87949a);staticBox(-12+i*8,1,13,5,2,1,0x87949a)}
+for(let i=0;i<7;i++){const p=new THREE.Mesh(new THREE.ConeGeometry(1.2,3,5),mat(0x47734b));p.position.set(-17+i*5,1.5,-20-(i%2)*4);p.castShadow=true;scene.add(p);staticBox(p.position.x,.45,p.position.z,1.4,.9,1.4,0x76583d)}
+staticBox(16,1,-2,3,2,3,0x8b969c);staticBox(16,2.5,-2,2,1,2,0x8b969c);
+const player=new THREE.Group();scene.add(player);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.85,4,7),blue);body.position.y=1.05;body.castShadow=true;player.add(body);
+const head=new THREE.Mesh(new THREE.IcosahedronGeometry(.34,1),orange);head.position.y=1.92;head.castShadow=true;player.add(head);
+const eyeMat=mat(0x172536);for(const x of [-.12,.12]){const e=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),eyeMat);e.position.set(x,1.96,-.29);player.add(e)}
+player.position.set(0,0,5);
+let yaw=0,pitch=.25,vertical=0,onGround=true,thirdPerson=true;
+const spawned=[];const clock=new THREE.Clock();let stick={x:0,y:0};let lookTouch=null;let lastLook={x:0,y:0};
+function say(t){const el=document.querySelector('#toast');el.textContent=t;el.style.opacity=1;clearTimeout(say.timer);say.timer=setTimeout(()=>el.style.opacity=0,1400)}
+function addObject(type){const isBall=type==='ball';const mesh=new THREE.Mesh(isBall?new THREE.IcosahedronGeometry(.62,1):new THREE.BoxGeometry(1.15,1.15,1.15),isBall?orange:blue);mesh.position.copy(player.position).add(new THREE.Vector3(Math.sin(yaw)*2,2,-Math.cos(yaw)*2));mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData={vel:new THREE.Vector3(0,0,0),type};scene.add(mesh);spawned.push(mesh);say(isBall?'Шар создан':'Куб создан')}
+function removeObject(){if(!spawned.length){say('Нет созданных объектов');return}let best=0,dist=1e9;spawned.forEach((o,i)=>{const d=o.position.distanceTo(player.position);if(d<dist){dist=d;best=i}});scene.remove(spawned[best]);spawned.splice(best,1);say('Ближайший объект удалён')}
+function reset(){spawned.forEach(o=>scene.remove(o));spawned.length=0;player.position.set(0,0,5);yaw=0;vertical=0;say('Мир сброшен')}
+document.querySelector('#cube').onclick=()=>addObject('cube');document.querySelector('#ball').onclick=()=>addObject('ball');document.querySelector('#delete').onclick=removeObject;document.querySelector('#reset').onclick=reset;
+document.querySelector('#jump').onclick=()=>{if(onGround){vertical=7.2;onGround=false}};
+document.querySelector('#view').onclick=()=>{thirdPerson=!thirdPerson;say(thirdPerson?'Вид от третьего лица':'Вид от первого лица')};
+const stickEl=document.querySelector('#stick'),nub=document.querySelector('#nub');let stickId=null;
+function setStick(e){const r=stickEl.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy;const len=Math.hypot(dx,dy),max=43;if(len>max){dx=dx/len*max;dy=dy/len*max}stick={x:dx/max,y:dy/max};nub.style.transform=`translate(${dx}px,${dy}px)`}
+stickEl.addEventListener('pointerdown',e=>{stickId=e.pointerId;stickEl.setPointerCapture(stickId);setStick(e)});
+stickEl.addEventListener('pointermove',e=>{if(e.pointerId===stickId)setStick(e)});
+function stopStick(e){if(e.pointerId===stickId){stickId=null;stick={x:0,y:0};nub.style.transform='translate(0,0)'}}
+stickEl.addEventListener('pointerup',stopStick);stickEl.addEventListener('pointercancel',stopStick);
+const look=document.querySelector('#lookzone');
+look.addEventListener('pointerdown',e=>{lookTouch=e.pointerId;lastLook={x:e.clientX,y:e.clientY};look.setPointerCapture(lookTouch)});
+look.addEventListener('pointermove',e=>{if(e.pointerId!==lookTouch)return;const dx=e.clientX-lastLook.x,dy=e.clientY-lastLook.y;lastLook={x:e.clientX,y:e.clientY};yaw-=dx*.006;pitch=Math.max(-.05,Math.min(.85,pitch+dy*.004)});
+function endLook(e){if(e.pointerId===lookTouch)lookTouch=null}look.addEventListener('pointerup',endLook);look.addEventListener('pointercancel',endLook);
+const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'&&onGround){vertical=7.2;onGround=false}if(e.code==='KeyE')addObject('cube');if(e.code==='KeyQ')addObject('ball')});addEventListener('keyup',e=>keys[e.code]=false);
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
+ let ix=stick.x+(keys.KeyD?1:0)-(keys.KeyA?1:0),iz=stick.y+(keys.KeyS?1:0)-(keys.KeyW?1:0);const l=Math.hypot(ix,iz);if(l>1){ix/=l;iz/=l}
+ const forward=new THREE.Vector3(-Math.sin(yaw),0,Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,Math.sin(yaw));
+ player.position.addScaledVector(right,ix*6*dt);player.position.addScaledVector(forward,iz*6*dt);player.position.x=Math.max(-48,Math.min(48,player.position.x));player.position.z=Math.max(-48,Math.min(48,player.position.z));
+ vertical-=18*dt;player.position.y+=vertical*dt;if(player.position.y<=0){player.position.y=0;vertical=0;onGround=true}
+ player.rotation.y=yaw;
+ for(const o of spawned){const v=o.userData.vel;v.y-=12*dt;o.position.addScaledVector(v,dt);if(o.position.y<.58){o.position.y=.58;v.y=Math.abs(v.y)*.48;v.x*=.96;v.z*=.96}if(Math.abs(o.position.x)>50||Math.abs(o.position.z)>50){o.position.x=Math.max(-50,Math.min(50,o.position.x));o.position.z=Math.max(-50,Math.min(50,o.position.z));v.x*=-.5;v.z*=-.5}}
+ const target=new THREE.Vector3(player.position.x,player.position.y+(thirdPerson?1.25:1.55),player.position.z);
+ if(thirdPerson){const offset=new THREE.Vector3(Math.sin(yaw)*-6,2.7+pitch*3,Math.cos(yaw)*6);camera.position.copy(target).add(offset);camera.lookAt(target)}
+ else{camera.position.copy(target);camera.rotation.set(pitch,yaw+Math.PI,0,'YXZ')}
+ renderer.render(scene,camera)}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
